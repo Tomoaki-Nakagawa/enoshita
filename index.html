@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>縁の下</title>
+<meta name="theme-color" content="#eaf4fb">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="縁の下">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="offline" class="offline" hidden>オフラインです。保存済みの内容を表示しています。</div>
+
+<header class="top">
+  <h1>縁の下</h1>
+  <div class="seg" id="scopeSeg" role="group" aria-label="表示の切り替え">
+    <button data-scope="work">仕事</button>
+    <button data-scope="private">プライベート</button>
+    <button data-scope="both">両方</button>
+  </div>
+  <div class="tools">
+    <span id="syncState" class="sync" title="同期の状態">未接続</span>
+    <button id="refreshBtn" class="icon" title="最新の情報に更新" aria-label="更新">⟳</button>
+    <button id="settingsBtn" class="icon" title="設定" aria-label="設定">⚙</button>
+  </div>
+</header>
+
+<main class="grid">
+  <section class="card" id="cardEvents">
+    <h2>今日の予定 <small id="todayLabel"></small></h2>
+    <div id="events"></div>
+  </section>
+
+  <section class="card" id="cardDeadlines">
+    <h2>期限別リスト</h2>
+    <div id="deadlines"></div>
+  </section>
+
+  <section class="card" id="cardMails">
+    <h2>要返信・要対応メール <small id="mailMeta"></small></h2>
+    <div id="mails"></div>
+  </section>
+
+  <section class="card" id="cardTodos">
+    <h2>ToDo一覧 <small>期限なし</small></h2>
+    <form id="addForm" class="add">
+      <input id="addTitle" type="text" placeholder="やることを入力" required autocomplete="off">
+      <input id="addDue" type="date" title="期限（なしでもよい）">
+      <select id="addScope" title="仕事かプライベートか">
+        <option value="private">プライベート</option>
+        <option value="work">仕事</option>
+      </select>
+      <button type="submit" class="primary">追加</button>
+    </form>
+    <div id="todos"></div>
+  </section>
+</main>
+
+<dialog id="settings">
+  <form method="dialog" class="dlg">
+    <h2>設定</h2>
+
+    <fieldset>
+      <legend>見た目</legend>
+      <label class="row">モード
+        <select id="setTheme">
+          <option value="light">ライト</option>
+          <option value="dark">ダーク</option>
+        </select>
+      </label>
+      <div class="row" id="accentRow">テーマカラー
+        <div id="accentPick" class="swatches"></div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Googleとの接続</legend>
+      <p class="hint">接続すると、ToDoがあなたのGoogleスプレッドシートに保存され、Gmailの要返信とカレンダーの予定が表示されます。データは利用者ごとのGoogleアカウント内に完全に分かれて保存されます。</p>
+      <label class="col">OAuthクライアントID
+        <input id="setClientId" type="text" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
+      </label>
+      <div class="row">
+        <button type="button" id="connectBtn" class="primary">Googleに接続</button>
+        <button type="button" id="disconnectBtn">接続を解除</button>
+      </div>
+      <div id="account" class="hint"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>仕事とプライベートの分け方</legend>
+      <p class="hint">転送された仕事のメールや、仕事のカレンダーを見分けるための言葉です。カンマ区切りで入力します。当てはまらないものはプライベートとして扱います。</p>
+      <label class="col">仕事メールの判定語（差出人・宛先・件名に含まれる語）
+        <input id="setWorkWords" type="text" placeholder="例：example.co.jp, 〇〇学校" autocomplete="off">
+      </label>
+      <label class="col">仕事カレンダーの判定語（カレンダー名に含まれる語）
+        <input id="setWorkCals" type="text" placeholder="例：仕事, 勤務" autocomplete="off">
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>データ</legend>
+      <div class="row">
+        <button type="button" id="sampleBtn">サンプルデータを入れる</button>
+        <button type="button" id="clearDoneBtn">完了済みを整理</button>
+      </div>
+    </fieldset>
+
+    <div class="row end"><button value="close" class="primary">閉じる</button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
