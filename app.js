@@ -356,7 +356,7 @@ function buildRule(fromText, subjectText) {
 }
 const ruleSearch = (c) => `in:inbox from:(${c.from})` + (c.query ? ' ' + c.query : '');
 
-const ruleMsg = (text) => { $('#ruleMsg').textContent = text; };
+const ruleMsg = (text) => { const m = $('#ruleMsg'); if (m) m.textContent = text; };
 function ruleError(e) {
   console.warn(e);
   ruleMsg(e.status === 403 ? '権限がありません。「Googleに接続」を押して、すべての項目を許可してください。'
@@ -407,7 +407,8 @@ async function addRule() {
 
 // ラベルを付けて受信トレイから外すフィルタだけを一覧にする
 async function renderRules() {
-  const box = $('#ruleList'); box.replaceChildren();
+  const box = $('#ruleList'); if (!box) return;
+  box.replaceChildren();
   if (!connected()) return;
   try {
     const [f, l] = await Promise.all([gfetch(`${GMAIL}/settings/filters`), gfetch(`${GMAIL}/labels`)]);
@@ -493,7 +494,7 @@ function init() {
     if (token && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(token, () => {});
     token = null; tokenExp = 0; G.wasConnected = false; saveG(); $('#account').textContent = ''; render(); toast('接続を解除しました（端末内のデータは残っています）');
   });
-  $('#ruleAddBtn').addEventListener('click', addRule);
+  $('#ruleAddBtn')?.addEventListener('click', addRule);
   $('#sampleBtn').addEventListener('click', () => { sampleData(); toast('サンプルを入れました'); });
   $('#clearDoneBtn').addEventListener('click', () => { P.todos.filter((t) => t.done && !t.deleted).forEach((t) => { t.deleted = true; t.updated = Date.now(); }); changed(); toast('完了済みを整理しました'); });
 
