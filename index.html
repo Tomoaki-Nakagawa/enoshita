@@ -102,6 +102,24 @@
     </fieldset>
 
     <fieldset>
+      <legend>仕分けルール（Gmail）</legend>
+      <p class="hint">当てはまるメールにラベルを付けて、受信トレイから外します（アーカイブ）。ルールはGmailのフィルタとして登録されるので、アプリを開いていなくても働きます。</p>
+      <label class="col">差出人のメールアドレス（複数はカンマ区切り）
+        <input id="ruleFrom" type="text" placeholder="例：shipment-tracking@amazon.co.jp" autocomplete="off">
+      </label>
+      <label class="col">件名の語（どれかを含む。空欄なら件名を問わない）
+        <input id="ruleSubject" type="text" placeholder="例：発送済み, 配達中" autocomplete="off">
+      </label>
+      <label class="col">付けるラベル
+        <input id="ruleLabel" type="text" placeholder="例：Amazon" autocomplete="off">
+      </label>
+      <label class="row"><input id="rulePast" type="checkbox"> 受信トレイにある過去分にも適用する</label>
+      <div class="row"><button type="button" id="ruleAddBtn" class="primary">ルールを作成</button></div>
+      <div id="ruleMsg" class="hint" role="status"></div>
+      <div id="ruleList"></div>
+    </fieldset>
+
+    <fieldset>
       <legend>データ</legend>
       <div class="row">
         <button type="button" id="sampleBtn">サンプルデータを入れる</button>

@@ -1,5 +1,5 @@
 // 縁の下：アプリ本体をオフラインでも開けるようにする（データは端末内に保存済み）
-const CACHE = 'enoshita-v1';
+const CACHE = 'enoshita-v2';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {

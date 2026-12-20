@@ -2,6 +2,7 @@
 /* 縁の下 — 第1段階の試作
  * ・データは端末に保存（オフラインでも見られる）し、Googleに接続するとスプレッドシートへ同期
  * ・Gmailから「要返信」を抜き出し、Googleカレンダーの今日の予定を表示
+ * ・仕分けルールをGmailのフィルタとして登録
  * ・利用者ごとにGoogleアカウント内のスプレッドシートを使うため、データは完全に分かれる
  */
 
@@ -9,7 +10,8 @@ const $ = (s, r = document) => r.querySelector(s);
 const SHEET_NAME = '縁の下データ';
 const SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
-  'https://www.googleapis.com/auth/gmail.readonly',
+  'https://www.googleapis.com/auth/gmail.modify', // 要返信の抽出、ラベル付けとアーカイブ
+  'https://www.googleapis.com/auth/gmail.settings.basic', // 仕分けルール（フィルタ）
   'https://www.googleapis.com/auth/calendar.readonly',
 ].join(' ');
 const ACCENTS = {
@@ -192,8 +194,9 @@ async function gfetch(url, opts = {}, retry = true) {
   if (!connected() && !(await connect(false))) throw new Error('未接続');
   const r = await fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: 'Bearer ' + token }, opts.headers || {}) }));
   if (r.status === 401 && retry) { token = null; return gfetch(url, opts, false); }
-  if (!r.ok) throw new Error(`Google API ${r.status}`);
-  return r.status === 204 ? null : r.json();
+  if (!r.ok) throw Object.assign(new Error(`Google API ${r.status}`), { status: r.status });
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
 }
 
 async function afterConnect() {
@@ -336,6 +339,100 @@ async function fetchMails() {
   P.fetched.mail = Date.now(); saveP();
 }
 
+/* ---------- 仕分けルール（Gmailのフィルタ） ---------- */
+const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
+const postJson = (url, body) => gfetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const splitList = (s) => (s || '').split(/[,、\n]/).map((x) => x.trim()).filter(Boolean);
+
+// 入力を検索条件にする。条件が意図より広がる入力は受け付けない
+function buildRule(fromText, subjectText) {
+  const froms = splitList(fromText), subjects = splitList(subjectText);
+  if (!froms.length) throw new Error('差出人を入力してください');
+  if (froms.some((f) => !/^[^\s"'(){}|-][^\s"'(){}|]*[@.][^\s"'(){}|]+$/.test(f))) throw new Error('差出人はメールアドレスかドメインで入力してください');
+  if (subjects.some((w) => /["(){}]/.test(w))) throw new Error('件名の語に " ( ) { } は使えません');
+  const criteria = { from: froms.join(' OR ') };
+  if (subjects.length) criteria.query = `subject:(${subjects.map((w) => `"${w}"`).join(' OR ')})`;
+  return criteria;
+}
+const ruleSearch = (c) => `in:inbox from:(${c.from})` + (c.query ? ' ' + c.query : '');
+
+const ruleMsg = (text) => { $('#ruleMsg').textContent = text; };
+function ruleError(e) {
+  console.warn(e);
+  ruleMsg(e.status === 403 ? '権限がありません。「Googleに接続」を押して、すべての項目を許可してください。'
+    : e.message === '未接続' ? '先に「Googleに接続」を押してください。' : '失敗しました：' + e.message);
+}
+
+async function ensureLabel(name) {
+  const res = await gfetch(`${GMAIL}/labels`);
+  const hit = (res.labels || []).find((l) => l.name.toLowerCase() === name.toLowerCase());
+  if (hit) return hit.id;
+  return (await postJson(`${GMAIL}/labels`, { name })).id;
+}
+
+async function matchingIds(q) {
+  const ids = []; let page = '';
+  do {
+    const res = await gfetch(`${GMAIL}/messages?maxResults=500&q=${encodeURIComponent(q)}${page ? '&pageToken=' + page : ''}`);
+    ids.push(...(res.messages || []).map((m) => m.id));
+    page = res.nextPageToken || '';
+  } while (page);
+  return ids;
+}
+
+async function addRule() {
+  const btn = $('#ruleAddBtn'); btn.disabled = true;
+  try {
+    const criteria = buildRule($('#ruleFrom').value, $('#ruleSubject').value);
+    const name = $('#ruleLabel').value.trim();
+    if (!name) throw new Error('ラベル名を入力してください');
+    if (!connected()) throw new Error('未接続');
+    ruleMsg('作成中…');
+    const labelId = await ensureLabel(name);
+    let done = 'ルールを作成しました。';
+    try { await postJson(`${GMAIL}/settings/filters`, { criteria, action: { addLabelIds: [labelId], removeLabelIds: ['INBOX'] } }); }
+    catch (e) { if (e.status !== 400) throw e; done = 'ルールは作成できませんでした（同じルールがあるか、条件に誤りがあります）。'; if (!$('#rulePast').checked) { ruleMsg(done); return; } }
+    if ($('#rulePast').checked) {
+      const ids = await matchingIds(ruleSearch(criteria));
+      if (ids.length && confirm(`受信トレイの ${ids.length} 件に「${name}」を付けてアーカイブします。よろしいですか？`)) {
+        for (let i = 0; i < ids.length; i += 1000) await postJson(`${GMAIL}/messages/batchModify`, { ids: ids.slice(i, i + 1000), addLabelIds: [labelId], removeLabelIds: ['INBOX'] });
+        done += `過去分 ${ids.length} 件を整理しました。`;
+      } else done += ids.length ? '過去分はそのままです。' : '当てはまる過去分はありません。';
+    }
+    await renderRules();
+    ruleMsg(done);
+  } catch (e) { ruleError(e); }
+  finally { btn.disabled = false; }
+}
+
+// ラベルを付けて受信トレイから外すフィルタだけを一覧にする
+async function renderRules() {
+  const box = $('#ruleList'); box.replaceChildren();
+  if (!connected()) return;
+  try {
+    const [f, l] = await Promise.all([gfetch(`${GMAIL}/settings/filters`), gfetch(`${GMAIL}/labels`)]);
+    const names = new Map((l.labels || []).map((x) => [x.id, x.name]));
+    const rules = (f?.filter || []).filter((r) => r.action?.removeLabelIds?.includes('INBOX') && r.action.addLabelIds?.some((id) => id.startsWith('Label_')));
+    box.replaceChildren(...rules.map((r) => {
+      const c = r.criteria || {};
+      const cond = [c.from && '差出人 ' + c.from, c.to && '宛先 ' + c.to, c.subject && '件名 ' + c.subject, c.query].filter(Boolean).join(' / ');
+      const label = r.action.addLabelIds.map((id) => names.get(id) || id).join('、');
+      return el('div', { class: 'item' },
+        el('div', { class: 'body' }, el('div', { class: 'title' }, '→ ' + label), el('div', { class: 'meta' }, cond || 'その他の条件')),
+        el('button', { type: 'button', class: 'x', title: 'ルールを削除', 'aria-label': 'ルールを削除', onclick: () => removeRule(r.id, `${cond} → ${label}`) }, '×'));
+    }));
+  } catch (e) { ruleError(e); }
+}
+
+async function removeRule(id, text) {
+  if (!confirm(`このルールをGmailから削除します。\n${text}`)) return;
+  try {
+    await gfetch(`${GMAIL}/settings/filters/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    await renderRules();
+    ruleMsg('ルールを削除しました（整理済みのメールはそのままです）。');
+  } catch (e) { ruleError(e); }
+}
+
 /* ---------- 更新・設定 ---------- */
 async function refreshAll() {
   const b = $('#refreshBtn'); b.classList.add('spin');
@@ -354,6 +451,7 @@ function openSettings() {
   $('#account').textContent = connected() ? '接続中：' + profile : '';
   $('#accentRow').hidden = G.theme === 'dark';
   for (const b of document.querySelectorAll('.sw')) b.classList.toggle('on', b.dataset.accent === G.accent);
+  ruleMsg(''); renderRules();
   $('#settings').showModal();
 }
 
@@ -388,13 +486,14 @@ function init() {
   $('#setWorkCals').addEventListener('change', (e) => { P.workCals = e.target.value; saveP(); });
   $('#connectBtn').addEventListener('click', async () => {
     G.clientId = $('#setClientId').value.trim(); saveG();
-    try { if (await connect(true)) { await afterConnect(); toast('接続しました'); $('#account').textContent = '接続中：' + profile; } else toast('接続できませんでした'); }
+    try { if (await connect(true)) { await afterConnect(); toast('接続しました'); $('#account').textContent = '接続中：' + profile; ruleMsg(''); renderRules(); } else toast('接続できませんでした'); }
     catch (e) { toast('接続に失敗：' + e.message); }
   });
   $('#disconnectBtn').addEventListener('click', () => {
     if (token && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(token, () => {});
     token = null; tokenExp = 0; G.wasConnected = false; saveG(); $('#account').textContent = ''; render(); toast('接続を解除しました（端末内のデータは残っています）');
   });
+  $('#ruleAddBtn').addEventListener('click', addRule);
   $('#sampleBtn').addEventListener('click', () => { sampleData(); toast('サンプルを入れました'); });
   $('#clearDoneBtn').addEventListener('click', () => { P.todos.filter((t) => t.done && !t.deleted).forEach((t) => { t.deleted = true; t.updated = Date.now(); }); changed(); toast('完了済みを整理しました'); });
 
