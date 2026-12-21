@@ -122,9 +122,9 @@ function todoItem(t) {
       el('div', { class: 'title' }, el('span', { class: 'tag' + (t.scope === 'work' ? ' work' : '') }, t.scope === 'work' ? '仕事' : '私'), t.title),
       meta.length ? el('div', { class: 'meta' }, meta) : null,
       el('div', { class: 'acts2' },
-        el('button', { type: 'button', class: 'act ok', onclick: () => doneTodo(t.id) }, '完了'),
-        el('button', { type: 'button', class: 'act', onclick: () => editDue(t.id) }, '期限修正'),
         el('button', { type: 'button', class: 'act no', onclick: () => dropTodo(t.id) }, '不要'),
+        el('button', { type: 'button', class: 'act', onclick: () => editDue(t.id) }, '期限修正'),
+        el('button', { type: 'button', class: 'act ok', onclick: () => doneTodo(t.id) }, '完了'),
         url ? el('a', { class: 'act', href: url, target: '_blank', rel: 'noopener' }, '元のメール') : null)));
   const wrap = el('div', { class: 'swrap' }, el('div', { class: 'swbg' }, el('span', { class: 'sl' }, '✓ 完了'), el('span', { class: 'sr' }, '不要 ✕')), row);
   bindSwipe(wrap, row, t.id);
