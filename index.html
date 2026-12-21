@@ -37,6 +37,7 @@
 
   <section class="card" id="cardDeadlines">
     <h2>期限別リスト</h2>
+    <p class="hint">スマホは、右へスワイプで「完了」、左へスワイプで「不要」です。</p>
     <div id="deadlines"></div>
   </section>
 
@@ -128,6 +129,19 @@
     </fieldset>
 
     <div class="row end"><button value="close" class="primary">閉じる</button></div>
+  </form>
+</dialog>
+
+<dialog id="dueDlg">
+  <form method="dialog" class="dlg">
+    <h2>期限修正</h2>
+    <div id="dueTitle" class="hint"></div>
+    <label class="col">新しい期限<input id="dueInput" type="date" required></label>
+    <div class="row">
+      <button value="save" class="primary">保存</button>
+      <button value="clear" formnovalidate>期限なしにする</button>
+      <button value="cancel" formnovalidate>やめる</button>
+    </div>
   </form>
 </dialog>
 

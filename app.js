@@ -53,9 +53,10 @@ const el = (tag, props = {}, ...kids) => {
 };
 const words = (s) => (s || '').split(/[,、\n]/).map((x) => x.trim().toLowerCase()).filter(Boolean);
 const matchWords = (text, list) => { const t = (text || '').toLowerCase(); return list.some((w) => t.includes(w)); };
-function toast(msg, ms = 2600) {
+function toast(msg, ms = 2600, undo) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
-  clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), ms);
+  if (undo) t.append(' ', el('button', { type: 'button', class: 'toastBtn', onclick: () => { t.hidden = true; undo(); } }, '元に戻す'));
+  clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), undo ? Math.max(ms, 6000) : ms);
 }
 
 /* ---------- ToDo ---------- */
@@ -72,15 +73,62 @@ const inScope = (sc) => G.scope === 'both' || sc === G.scope;
 function changed() { P.dirty = true; saveP(); render(); scheduleSync(); }
 
 /* ---------- 描画 ---------- */
+// 元のメール：リンクが書いてあればそれを、なければメールIDからGmailのURLを作る
+const srcUrl = (t) => (/^https:\/\/mail\.google\.com\//.test(t.url || '') ? t.url : t.mailId ? 'https://mail.google.com/mail/u/0/#all/' + encodeURIComponent(t.mailId) : '');
+
+function doneTodo(id) { patchTodo(id, { done: true }); toast('完了にしました', 2600, () => patchTodo(id, { done: false })); }
+function dropTodo(id) { patchTodo(id, { deleted: true }); toast('不要にしました', 2600, () => patchTodo(id, { deleted: false })); }
+
+let dueTarget = null;
+function editDue(id) {
+  const t = P.todos.find((x) => x.id === id); if (!t) return;
+  dueTarget = id; $('#dueTitle').textContent = t.title; $('#dueInput').value = t.due || ''; $('#dueDlg').showModal();
+}
+
+// スマホ：右へ払うと完了、左へ払うと不要（指・ペンのみ。縦のスクロールはそのまま使える）
+function bindSwipe(wrap, row, id) {
+  let sx = 0, sy = 0, dx = 0, on = false, lock = '';
+  const limit = () => Math.min(120, Math.max(70, wrap.offsetWidth * 0.3));
+  const reset = () => { row.style.transform = ''; wrap.classList.remove('r', 'l', 'hit'); };
+  row.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || e.target.closest('button, a')) return;
+    on = true; lock = ''; sx = e.clientX; sy = e.clientY; dx = 0; row.style.transition = 'none';
+  });
+  row.addEventListener('pointermove', (e) => {
+    if (!on) return;
+    dx = e.clientX - sx; const dy = e.clientY - sy;
+    if (!lock) {
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.5) { lock = 'h'; try { row.setPointerCapture(e.pointerId); } catch {} }
+      else if (Math.abs(dy) > 10) { on = false; reset(); return; }
+      else return;
+    }
+    row.style.transform = `translateX(${dx}px)`;
+    wrap.classList.toggle('r', dx > 0); wrap.classList.toggle('l', dx < 0); wrap.classList.toggle('hit', Math.abs(dx) >= limit());
+  });
+  const end = () => {
+    if (!on) return; on = false; row.style.transition = 'transform .2s';
+    if (lock === 'h' && Math.abs(dx) >= limit()) { const right = dx > 0; row.style.transform = `translateX(${right ? '' : '-'}110%)`; setTimeout(() => (right ? doneTodo(id) : dropTodo(id)), 160); }
+    else reset();
+  };
+  row.addEventListener('pointerup', end); row.addEventListener('pointercancel', end);
+}
+
 function todoItem(t) {
   const meta = [];
   if (t.due) meta.push(el('span', { class: t.due < todayStr() && !t.done ? 'due-over' : '' }, '期限 ' + fmtDue(t.due)));
-  return el('div', { class: 'item' + (t.done ? ' done' : '') },
-    el('input', { type: 'checkbox', checked: t.done, 'aria-label': '完了', onchange: (e) => patchTodo(t.id, { done: e.target.checked }) }),
+  const url = srcUrl(t);
+  const row = el('div', { class: 'item' + (t.done ? ' done' : '') },
     el('div', { class: 'body' },
       el('div', { class: 'title' }, el('span', { class: 'tag' + (t.scope === 'work' ? ' work' : '') }, t.scope === 'work' ? '仕事' : '私'), t.title),
-      meta.length ? el('div', { class: 'meta' }, meta) : null),
-    el('button', { class: 'x', title: '削除', 'aria-label': '削除', onclick: () => { patchTodo(t.id, { deleted: true }); } }, '×'));
+      meta.length ? el('div', { class: 'meta' }, meta) : null,
+      el('div', { class: 'acts2' },
+        el('button', { type: 'button', class: 'act ok', onclick: () => doneTodo(t.id) }, '完了'),
+        el('button', { type: 'button', class: 'act', onclick: () => editDue(t.id) }, '期限修正'),
+        el('button', { type: 'button', class: 'act no', onclick: () => dropTodo(t.id) }, '不要'),
+        url ? el('a', { class: 'act', href: url, target: '_blank', rel: 'noopener' }, '元のメール') : null)));
+  const wrap = el('div', { class: 'swrap' }, el('div', { class: 'swbg' }, el('span', { class: 'sl' }, '✓ 完了'), el('span', { class: 'sr' }, '不要 ✕')), row);
+  bindSwipe(wrap, row, t.id);
+  return wrap;
 }
 
 function renderDeadlines() {
@@ -219,7 +267,7 @@ function switchProfile(email) {
 }
 
 /* ---------- スプレッドシート同期 ---------- */
-const HEAD = ['id', 'タイトル', '期限', '区分', '完了', 'メールID', '更新', '削除'];
+const HEAD = ['id', 'タイトル', '期限', '区分', '完了', 'メールID', '更新', '削除', 'リンク'];
 let syncing = false, syncTimer = null;
 
 function setSync(cls, text) { const s = $('#syncState'); s.className = 'sync ' + cls; s.textContent = text; }
@@ -241,29 +289,30 @@ async function ensureSheet() {
       body: JSON.stringify({ properties: { title: SHEET_NAME }, sheets: [{ properties: { title: 'todos' } }] }),
     });
     P.sheetId = made.spreadsheetId;
-    await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${P.sheetId}/values/todos!A1:H1?valueInputOption=RAW`, {
+    await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${P.sheetId}/values/todos!A1:I1?valueInputOption=RAW`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values: [HEAD] }),
     });
   }
   saveP(); return P.sheetId;
 }
 
-const toRow = (t) => [t.id, t.title, t.due || '', t.scope, t.done ? 1 : 0, t.mailId || '', t.updated, t.deleted ? 1 : 0];
-const fromRow = (r) => ({ id: r[0], title: r[1] || '', due: r[2] || '', scope: r[3] === 'work' ? 'work' : 'private', done: String(r[4]) === '1', mailId: r[5] || '', updated: Number(r[6]) || 0, deleted: String(r[7]) === '1' });
+const toRow = (t) => [t.id, t.title, t.due || '', t.scope, t.done ? 1 : 0, t.mailId || '', t.updated, t.deleted ? 1 : 0, t.url || ''];
+const fromRow = (r) => ({ id: r[0], title: r[1] || '', due: r[2] || '', scope: r[3] === 'work' ? 'work' : 'private', done: String(r[4]) === '1', mailId: r[5] || '', updated: Number(r[6]) || 0, deleted: String(r[7]) === '1', url: r[8] || '' });
 
 async function syncSheet() {
   if (syncing || !connected()) return; syncing = true; setSync('', '同期中…');
   try {
     const id = await ensureSheet();
-    const res = await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/todos!A2:H`);
+    if (!syncSheet.head) { await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/todos!A1:I1?valueInputOption=RAW`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values: [HEAD] }) }); syncSheet.head = true; }
+    const res = await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values/todos!A2:I`);
     const remote = (res.values || []).filter((r) => r[0]).map(fromRow);
     const map = new Map(P.todos.map((t) => [t.id, t]));
-    for (const r of remote) { const l = map.get(r.id); if (!l || r.updated > l.updated) map.set(r.id, r); }
+    for (const r of remote) { const l = map.get(r.id); if (!l || r.updated > l.updated) map.set(r.id, Object.assign(r, { url: r.url || (l && l.url) || '' })); else if (!l.url && r.url) l.url = r.url; }
     P.todos = [...map.values()];
     const rows = P.todos.map(toRow);
     const base = `https://sheets.googleapis.com/v4/spreadsheets/${id}/values`;
-    await gfetch(`${base}/todos!A2:H:clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    if (rows.length) await gfetch(`${base}/todos!A2:H${rows.length + 1}?valueInputOption=RAW`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values: rows }) });
+    await gfetch(`${base}/todos!A2:I:clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    if (rows.length) await gfetch(`${base}/todos!A2:I${rows.length + 1}?valueInputOption=RAW`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values: rows }) });
     P.dirty = false; saveP(); render();
   } catch (e) { console.warn(e); setSync('err', '同期に失敗'); }
   finally { syncing = false; }
@@ -495,6 +544,15 @@ function init() {
     token = null; tokenExp = 0; G.wasConnected = false; saveG(); $('#account').textContent = ''; render(); toast('接続を解除しました（端末内のデータは残っています）');
   });
   $('#ruleAddBtn')?.addEventListener('click', addRule);
+  $('#dueDlg form')?.addEventListener('submit', (e) => {
+    const v = e.submitter ? e.submitter.value : 'save';
+    if (!dueTarget || (v !== 'save' && v !== 'clear')) return;
+    const id = dueTarget, t = P.todos.find((x) => x.id === id); dueTarget = null; if (!t) return;
+    const prev = t.due || '', next = v === 'clear' ? '' : $('#dueInput').value;
+    if (next === prev) return;
+    patchTodo(id, { due: next });
+    toast(next ? '期限を ' + fmtDue(next) + ' にしました' : '期限をなしにしました', 2600, () => patchTodo(id, { due: prev }));
+  });
   $('#sampleBtn').addEventListener('click', () => { sampleData(); toast('サンプルを入れました'); });
   $('#clearDoneBtn').addEventListener('click', () => { P.todos.filter((t) => t.done && !t.deleted).forEach((t) => { t.deleted = true; t.updated = Date.now(); }); changed(); toast('完了済みを整理しました'); });
 
