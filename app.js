@@ -162,10 +162,7 @@ function renderTodos() {
 function renderEvents() {
   const box = $('#events'); box.replaceChildren();
   $('#todayLabel').textContent = fmtDue(todayStr());
-  // 保存してある前の日の予定は出さない（終日の予定の終了日は、その日を含まない）
-  const td = todayStr();
-  const isToday = (e) => { const s = (e.start || '').slice(0, 10), x = (e.end || '').slice(0, 10); return s <= td && (e.allDay ? td < x : td <= x); };
-  const list = P.events.filter((e) => inScope(e.scope) && isToday(e)).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+  const list = todayEvents().sort((a, b) => (a.start || '').localeCompare(b.start || ''));
   if (!list.length) {
     box.append(el('div', { class: 'empty' }, connected() ? '今日の予定はありません。' : (P.fetched.cal ? '今日の予定はありません（最終取得時点）。' : 'Googleに接続すると、今日の予定が表示されます。')));
     return;
@@ -178,8 +175,7 @@ function renderEvents() {
 
 function renderMails() {
   const box = $('#mails'); box.replaceChildren();
-  const used = new Set(liveTodos().map((t) => t.mailId).filter(Boolean));
-  const list = P.mails.filter((m) => inScope(m.scope) && !P.dismissed.includes(m.id) && !used.has(m.id));
+  const list = openMails();
   $('#mailMeta').textContent = P.fetched.mail ? '取得 ' + new Date(P.fetched.mail).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   if (!list.length) {
     box.append(el('div', { class: 'empty' }, P.fetched.mail ? '対応が必要なメールはありません。' : 'Googleに接続すると、返事が必要なメールだけを抜き出して表示します。'));
@@ -197,6 +193,25 @@ function renderMails() {
   }
 }
 
+// 保存してある前の日の予定は出さない（終日の予定の終了日は、その日を含まない）
+function todayEvents() {
+  const td = todayStr();
+  const isToday = (e) => { const s = (e.start || '').slice(0, 10), x = (e.end || '').slice(0, 10); return s <= td && (e.allDay ? td < x : td <= x); };
+  return P.events.filter((e) => inScope(e.scope) && isToday(e));
+}
+function openMails() {
+  const used = new Set(liveTodos().map((t) => t.mailId).filter(Boolean));
+  return P.mails.filter((m) => inScope(m.scope) && !P.dismissed.includes(m.id) && !used.has(m.id));
+}
+
+// どのタブも、名前の右にそのタブの件数を出す（完了済みは数えない）
+function renderCounts() {
+  const todo = liveTodos().filter((t) => !t.done && inScope(t.scope)).length, cal = todayEvents().length;
+  const n = { all: cal + todo + openMails().length, todo, mail: sortList('new').length, cal };
+  const names = { all: '概要', todo: 'ToDo', mail: '仕分け', cal: '予定' };
+  for (const b of document.querySelectorAll('#tabs button')) b.textContent = `${names[b.dataset.tab]} ${n[b.dataset.tab]}`;
+}
+
 function render() {
   document.documentElement.dataset.theme = G.theme;
   document.documentElement.dataset.accent = G.accent;
@@ -208,6 +223,7 @@ function render() {
   for (const b of document.querySelectorAll('#tabs button')) { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'); }
   renderSort();
   renderEvents(); renderDeadlines(); renderMails(); renderTodos();
+  renderCounts();
   setSyncLabel();
 }
 

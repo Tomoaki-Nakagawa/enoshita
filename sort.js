@@ -145,21 +145,18 @@ function bindSortSwipe(card, id) {
 function renderSort() {
   const box = $('#sort'); if (!box) return;
   const counts = Object.fromEntries(['new', 'keep', 'drop', 'done'].map((s) => [s, sortList(s).length]));
-  const tab = document.querySelector('#tabs [data-tab="mail"]');
-  tab.textContent = counts.new ? `仕分け ${counts.new}` : '仕分け';
   const views = [['new', '未仕分け'], ['keep', '残す'], ['drop', 'いらない'], ['done', '対応済み']];
   box.replaceChildren(el('div', { class: 'seg sviews' }, views.map(([k, name]) =>
     el('button', { type: 'button', class: sortView === k ? 'on' : '', onclick: () => { sortView = k; renderSort(); } }, `${name} ${counts[k]}`))));
   const list = sortList(sortView);
   if (!(P.sort || []).length) { box.append(el('div', { class: 'empty' }, 'まだ仕分けのデータがありません。Googleに接続するか、設定の「仕分けデータを取り込む」を使ってください。')); return; }
   if (sortView === 'new') {
-    const x = list[0];
-    if (!x) box.append(el('div', { class: 'empty' }, '未仕分けはありません。'));
-    else box.append(sortCard(x, true), el('div', { class: 'sbtns' },
+    if (!list.length) { box.append(el('div', { class: 'empty' }, '未仕分けはありません。')); return; }
+    box.append(el('p', { class: 'hint' }, 'スマホは右へ払うと「残す」、左へ払うと「いらない」です。どちらもメールは消えません。'));
+    for (const x of list) box.append(el('div', { class: 'sitem' }, sortCard(x, true), el('div', { class: 'sbtns' },
       el('button', { type: 'button', class: 'act no', onclick: () => judgeSort(x.id, 'drop', 'いらないにしました') }, '← いらない'),
       el('button', { type: 'button', class: 'act', onclick: () => judgeSort(x.id, 'done', '対応済みにしました') }, '対応済み'),
-      el('button', { type: 'button', class: 'act ok', onclick: () => judgeSort(x.id, 'keep', '残すにしました') }, '残す →')),
-      el('p', { class: 'hint' }, 'スマホは右へ払うと「残す」、左へ払うと「いらない」です。どちらもメールは消えません。'));
+      el('button', { type: 'button', class: 'act ok', onclick: () => judgeSort(x.id, 'keep', '残すにしました') }, '残す →'))));
     return;
   }
   if (!list.length) box.append(el('div', { class: 'empty' }, 'ありません。'));
