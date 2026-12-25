@@ -162,7 +162,10 @@ function renderTodos() {
 function renderEvents() {
   const box = $('#events'); box.replaceChildren();
   $('#todayLabel').textContent = fmtDue(todayStr());
-  const list = P.events.filter((e) => inScope(e.scope)).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+  // 保存してある前の日の予定は出さない（終日の予定の終了日は、その日を含まない）
+  const td = todayStr();
+  const isToday = (e) => { const s = (e.start || '').slice(0, 10), x = (e.end || '').slice(0, 10); return s <= td && (e.allDay ? td < x : td <= x); };
+  const list = P.events.filter((e) => inScope(e.scope) && isToday(e)).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
   if (!list.length) {
     box.append(el('div', { class: 'empty' }, connected() ? '今日の予定はありません。' : (P.fetched.cal ? '今日の予定はありません（最終取得時点）。' : 'Googleに接続すると、今日の予定が表示されます。')));
     return;
