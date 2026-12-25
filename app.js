@@ -209,7 +209,27 @@ function renderCounts() {
   const todo = liveTodos().filter((t) => !t.done && inScope(t.scope)).length, cal = todayEvents().length;
   const n = { all: cal + todo + openMails().length, todo, mail: sortList('new').length, cal };
   const names = { all: '概要', todo: 'ToDo', mail: '仕分け', cal: '予定' };
+  const open = liveTodos().filter((t) => !t.done && inScope(t.scope));
+  const sub = { cardEvents: ['今日の予定', cal], cardDeadlines: ['期限別', open.filter((t) => t.due).length], cardMails: ['要返信', openMails().length], cardTodos: ['期限なし', open.filter((t) => !t.due).length] };
+  for (const b of subButtons()) b.textContent = sub[b.dataset.card].join(' ');
   for (const b of document.querySelectorAll('#tabs button')) b.textContent = `${names[b.dataset.tab]} ${n[b.dataset.tab]}`;
+}
+
+// 概要の中の移動。固定しているヘッダの高さだけ下げて、見出しが隠れないようにする
+const subButtons = () => [...document.querySelectorAll('#subtabs button')];
+const markSub = (id) => { for (const b of subButtons()) b.classList.toggle('on', b.dataset.card === id); };
+let jumping = 0;
+function jumpTo(id) {
+  const top = $('#' + id).getBoundingClientRect().top + window.scrollY - $('.top').offsetHeight - 8;
+  markSub(id); jumping = Date.now() + 900;
+  window.scrollTo({ top, behavior: 'smooth' });
+}
+// スクロールに合わせて、今見ている項目に色を付ける
+function spySub() {
+  if ($('#subtabs').hidden || Date.now() < jumping) return;
+  const line = $('.top').offsetHeight + 40;
+  const passed = subButtons().map((b) => b.dataset.card).map((id) => [id, $('#' + id).getBoundingClientRect().top]).filter(([, y]) => y <= line);
+  markSub(passed.length ? passed.sort((a, b) => b[1] - a[1])[0][0] : 'cardEvents');
 }
 
 function render() {
@@ -224,6 +244,8 @@ function render() {
   renderSort();
   renderEvents(); renderDeadlines(); renderMails(); renderTodos();
   renderCounts();
+  $('#subtabs').hidden = tab !== 'all';
+  spySub();
   setSyncLabel();
 }
 
@@ -546,6 +568,8 @@ function init() {
 
   for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => { G.tab = b.dataset.tab; saveG(); render(); window.scrollTo(0, 0); });
   $('#sortFile').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) importSort(f).catch((x) => toast('取り込みに失敗：' + x.message)); e.target.value = ''; });
+  for (const b of subButtons()) b.addEventListener('click', () => jumpTo(b.dataset.card));
+  window.addEventListener('scroll', spySub, { passive: true });
   for (const b of document.querySelectorAll('#scopeSeg button')) b.addEventListener('click', () => { G.scope = b.dataset.scope; saveG(); render(); });
   $('#addForm').addEventListener('submit', (e) => {
     e.preventDefault();
