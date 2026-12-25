@@ -1,5 +1,5 @@
 'use strict';
-/* 仕分け：定期タスクがスプレッドシートの「sort」に追記したメール由来のやることを、残す・いらない・対応済みに分ける
+/* 仕分け：定期タスクがスプレッドシートの「sort」に追記したメール由来のやることを、不要・残す・対応済みに分ける
  * 列：id, 区分, 種類, やること, 依頼元, 受信日, 期限, 詳細(JSON), 判定, 判定日時, 決めた期限, 対応済みの根拠(JSON)
  * アプリが書き換えるのは 判定・判定日時・決めた期限 だけ（根拠は空欄のときに取り込み分を入れる） */
 const SORT_HEAD = ['id', '区分', '種類', 'やること', '依頼元', '受信日', '期限', '詳細', '判定', '判定日時', '決めた期限', '対応済みの根拠'];
@@ -61,7 +61,7 @@ function sortTodo(x, state) {
     t = { id, title: x.title, due: sortDue(x), scope: x.scope, done: false, mailId: '', url: x.detail?.u || '', updated: 0, deleted: false };
     P.todos.push(t);
   }
-  // 「いらない」は削除の印を残し、定期タスクが追加し直さないようにする
+  // 「不要」は削除の印を残し、定期タスクが追加し直さないようにする
   Object.assign(t, { deleted: state === 'drop', done: state === 'done', updated: Date.now() });
   if (sortDue(x)) t.due = sortDue(x);
 }
@@ -116,7 +116,7 @@ function sortCard(x, swipe) {
   return card;
 }
 
-// 右へ払うと「残す」、左へ払うと「いらない」
+// ボタンの並びと同じく、左へ払うと「不要」、右へ払うと「対応済み」（真ん中の「残す」はボタンで）
 function bindSortSwipe(card, id) {
   let sx = 0, sy = 0, dx = 0, on = false, lock = '';
   const reset = () => { card.style.transform = ''; card.classList.remove('r', 'l'); };
@@ -136,7 +136,7 @@ function bindSortSwipe(card, id) {
   });
   const end = () => {
     if (!on) return; on = false; card.style.transition = 'transform .2s';
-    if (lock === 'h' && Math.abs(dx) > 80) judgeSort(id, dx > 0 ? 'keep' : 'drop', dx > 0 ? '残すにしました' : 'いらないにしました');
+    if (lock === 'h' && Math.abs(dx) > 80) judgeSort(id, dx > 0 ? 'done' : 'drop', dx > 0 ? '対応済みにしました' : '不要にしました');
     else reset();
   };
   card.addEventListener('pointerup', end); card.addEventListener('pointercancel', end);
@@ -145,18 +145,18 @@ function bindSortSwipe(card, id) {
 function renderSort() {
   const box = $('#sort'); if (!box) return;
   const counts = Object.fromEntries(['new', 'keep', 'drop', 'done'].map((s) => [s, sortList(s).length]));
-  const views = [['new', '未仕分け'], ['keep', '残す'], ['drop', 'いらない'], ['done', '対応済み']];
+  const views = [['new', '未仕分け'], ['keep', '残す'], ['drop', '不要'], ['done', '対応済み']];
   box.replaceChildren(el('div', { class: 'seg sviews' }, views.map(([k, name]) =>
     el('button', { type: 'button', class: sortView === k ? 'on' : '', onclick: () => { sortView = k; renderSort(); } }, `${name} ${counts[k]}`))));
   const list = sortList(sortView);
   if (!(P.sort || []).length) { box.append(el('div', { class: 'empty' }, 'まだ仕分けのデータがありません。Googleに接続するか、設定の「仕分けデータを取り込む」を使ってください。')); return; }
   if (sortView === 'new') {
     if (!list.length) { box.append(el('div', { class: 'empty' }, '未仕分けはありません。')); return; }
-    box.append(el('p', { class: 'hint' }, 'スマホは右へ払うと「残す」、左へ払うと「いらない」です。どちらもメールは消えません。'));
+    box.append(el('p', { class: 'hint' }, 'スマホは左へ払うと「不要」、右へ払うと「対応済み」です。「残す」はボタンで。どれもメールは消えません。'));
     for (const x of list) box.append(el('div', { class: 'sitem' }, sortCard(x, true), el('div', { class: 'sbtns' },
-      el('button', { type: 'button', class: 'act no', onclick: () => judgeSort(x.id, 'drop', 'いらないにしました') }, '← いらない'),
-      el('button', { type: 'button', class: 'act', onclick: () => judgeSort(x.id, 'done', '対応済みにしました') }, '対応済み'),
-      el('button', { type: 'button', class: 'act ok', onclick: () => judgeSort(x.id, 'keep', '残すにしました') }, '残す →'))));
+      el('button', { type: 'button', class: 'act no', onclick: () => judgeSort(x.id, 'drop', '不要にしました') }, '← 不要'),
+      el('button', { type: 'button', class: 'act', onclick: () => judgeSort(x.id, 'keep', '残すにしました') }, '残す'),
+      el('button', { type: 'button', class: 'act ok', onclick: () => judgeSort(x.id, 'done', '対応済みにしました') }, '対応済み →'))));
     return;
   }
   if (!list.length) box.append(el('div', { class: 'empty' }, 'ありません。'));
