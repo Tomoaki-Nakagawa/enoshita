@@ -26,7 +26,7 @@ const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } ca
 
 // G: 端末ごとの設定、P: 利用者（Googleアカウント）ごとのデータ
 let G = Object.assign({ theme: 'light', accent: 'blue', scope: 'both', clientId: '', lastProfile: 'local', wasConnected: false }, load(GKEY, {}));
-const blankP = () => ({ todos: [], mails: [], events: [], dismissed: [], fetched: { mail: 0, cal: 0 }, sheetId: '', workWords: '', workCals: '', dirty: false });
+const blankP = () => ({ sort: [], todos: [], mails: [], events: [], dismissed: [], fetched: { mail: 0, cal: 0 }, sheetId: '', workWords: '', workCals: '', dirty: false });
 let profile = G.lastProfile || 'local';
 let P = Object.assign(blankP(), load(PKEY(profile), {}));
 const saveG = () => store(GKEY, G);
@@ -200,6 +200,10 @@ function render() {
   $('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#eaf4fb';
   for (const b of document.querySelectorAll('#scopeSeg button')) b.classList.toggle('on', b.dataset.scope === G.scope);
   if (G.scope !== 'both') $('#addScope').value = G.scope;
+  const tab = ['todo', 'mail', 'cal'].includes(G.tab) ? G.tab : 'all';
+  $('main').dataset.tab = tab;
+  for (const b of document.querySelectorAll('#tabs button')) { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'); }
+  renderSort();
   renderEvents(); renderDeadlines(); renderMails(); renderTodos();
   setSyncLabel();
 }
@@ -252,7 +256,7 @@ async function afterConnect() {
   switchProfile(prof.emailAddress);
   G.wasConnected = true; saveG();
   $('#account').textContent = '接続中：' + profile;
-  await Promise.allSettled([syncSheet(), fetchCalendar(), fetchMails()]);
+  await Promise.allSettled([syncSheet().then(syncSort), fetchCalendar(), fetchMails()]);
   render();
 }
 
@@ -262,7 +266,7 @@ function switchProfile(email) {
   profile = email; G.lastProfile = email;
   P = Object.assign(blankP(), load(PKEY(email), {}));
   // 未接続で作ったToDoは、初めて接続したアカウントに引き継ぐ
-  if (!had && old.todos.length) { P.todos = old.todos; P.workWords = old.workWords; P.workCals = old.workCals; P.dirty = true; }
+  if (!had && (old.todos.length || old.sort?.length)) { P.todos = old.todos; P.sort = old.sort || []; P.workWords = old.workWords; P.workCals = old.workCals; P.dirty = true; }
   saveG(); saveP();
 }
 
@@ -276,7 +280,7 @@ function setSyncLabel() {
   if (!connected()) return setSync('', G.clientId ? '未接続' : '端末内のみ');
   setSync('ok', P.dirty ? '同期待ち' : '同期済み');
 }
-function scheduleSync() { clearTimeout(syncTimer); if (connected() && online()) syncTimer = setTimeout(() => syncSheet().catch(() => setSync('err', '同期に失敗')), 1500); }
+function scheduleSync() { clearTimeout(syncTimer); if (connected() && online()) syncTimer = setTimeout(() => syncSheet().then(syncSort).catch(() => setSync('err', '同期に失敗')), 1500); }
 
 async function ensureSheet() {
   if (P.sheetId) return P.sheetId;
@@ -521,6 +525,8 @@ function init() {
   for (const [k, c] of Object.entries(ACCENTS)) pick.append(el('button', { type: 'button', class: 'sw', 'data-accent': k, style: `background:${c}`, 'aria-label': k, onclick: () => { G.accent = k; saveG(); render(); openSettingsRefresh(); } }));
   const openSettingsRefresh = () => { for (const b of document.querySelectorAll('.sw')) b.classList.toggle('on', b.dataset.accent === G.accent); };
 
+  for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => { G.tab = b.dataset.tab; saveG(); render(); window.scrollTo(0, 0); });
+  $('#sortFile').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) importSort(f).catch((x) => toast('取り込みに失敗：' + x.message)); e.target.value = ''; });
   for (const b of document.querySelectorAll('#scopeSeg button')) b.addEventListener('click', () => { G.scope = b.dataset.scope; saveG(); render(); });
   $('#addForm').addEventListener('submit', (e) => {
     e.preventDefault();

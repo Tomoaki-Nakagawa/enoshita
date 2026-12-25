@@ -27,9 +27,20 @@
     <button id="refreshBtn" class="icon" title="最新の情報に更新" aria-label="更新">⟳</button>
     <button id="settingsBtn" class="icon" title="設定" aria-label="設定">⚙</button>
   </div>
+  <nav class="tabs" id="tabs" aria-label="画面の切り替え">
+    <button type="button" data-tab="all">概要</button>
+    <button type="button" data-tab="todo">ToDo</button>
+    <button type="button" data-tab="mail">仕分け</button>
+    <button type="button" data-tab="cal">予定</button>
+  </nav>
 </header>
 
 <main class="grid">
+  <section class="card" id="cardSort">
+    <h2>仕分け</h2>
+    <div id="sort"></div>
+  </section>
+
   <section class="card" id="cardEvents">
     <h2>今日の予定 <small id="todayLabel"></small></h2>
     <div id="events"></div>
@@ -126,6 +137,9 @@
         <button type="button" id="sampleBtn">サンプルデータを入れる</button>
         <button type="button" id="clearDoneBtn">完了済みを整理</button>
       </div>
+      <label class="col">仕分けデータを取り込む（以前の仕分けページから移すファイル）
+        <input id="sortFile" type="file" accept=".json,application/json">
+      </label>
     </fieldset>
 
     <div class="row end"><button value="close" class="primary">閉じる</button></div>
@@ -147,6 +161,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
+<script src="sort.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
