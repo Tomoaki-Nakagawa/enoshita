@@ -218,15 +218,15 @@ function renderCounts() {
 // 概要の中の移動。固定しているヘッダの高さだけ下げて、見出しが隠れないようにする
 const subButtons = () => [...document.querySelectorAll('#subtabs button')];
 const markSub = (id) => { for (const b of subButtons()) b.classList.toggle('on', b.dataset.card === id); };
-let jumping = 0;
 function jumpTo(id) {
   const top = $('#' + id).getBoundingClientRect().top + window.scrollY - $('.top').offsetHeight - 8;
-  markSub(id); jumping = Date.now() + 900;
-  window.scrollTo({ top, behavior: 'smooth' });
+  window.scrollTo(0, top);
+  markSub(id);
+  requestAnimationFrame(() => markSub(id));
 }
 // スクロールに合わせて、今見ている項目に色を付ける
 function spySub() {
-  if ($('#subtabs').hidden || Date.now() < jumping) return;
+  if ($('#subtabs').hidden) return;
   const line = $('.top').offsetHeight + 40;
   const passed = subButtons().map((b) => b.dataset.card).map((id) => [id, $('#' + id).getBoundingClientRect().top]).filter(([, y]) => y <= line);
   markSub(passed.length ? passed.sort((a, b) => b[1] - a[1])[0][0] : 'cardEvents');
